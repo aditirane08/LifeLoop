@@ -1,0 +1,899 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LifeLoop: The Student Simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700;9..144,900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #0d1016;
+    --surface: #161b24;
+    --surface-2: #1e2530;
+    --line: #2a3242;
+    --text: #eef1f5;
+    --muted: #8896a6;
+    --amber: #e8a33d;   /* happiness */
+    --coral: #e2604f;   /* grades-danger / twist */
+    --teal: #49c2a6;    /* grades */
+    --violet: #9089ef;  /* social */
+    --health: #58c4ea;  /* health */
+    --love: #ef7fa6;    /* relationship thread */
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; background:var(--bg); color:var(--text); font-family:'Inter', sans-serif; min-height:100vh; }
+  body{ display:flex; align-items:center; justify-content:center; padding:32px 16px; position:relative; overflow-x:hidden; }
+  body::before{
+    content:""; position:fixed; top:-25%; left:50%; transform:translateX(-50%);
+    width:1000px; height:800px;
+    background:radial-gradient(closest-side, rgba(88,196,234,0.10), transparent 70%);
+    pointer-events:none; z-index:0; transition:background 0.8s ease;
+  }
+  #app{ position:relative; z-index:1; width:100%; max-width:600px; }
+  .hidden{ display:none !important; }
+
+  .card{
+    background:var(--surface); border:1px solid var(--line); border-radius:16px;
+    padding:36px 32px; box-shadow:0 30px 70px -20px rgba(0,0,0,0.7);
+    position:relative; overflow:hidden;
+  }
+  .card::after{ content:""; position:absolute; inset:0; pointer-events:none; border-radius:16px; box-shadow:inset 0 1px 0 rgba(255,255,255,0.04); }
+  h1,h2,h3{ font-family:'Fraunces', serif; font-weight:700; margin:0; }
+
+  /* ---------- START SCREEN ---------- */
+  #start-screen .card{ text-align:center; }
+  .brand-mark{ font-family:'JetBrains Mono', monospace; letter-spacing:0.3em; font-size:11px; color:var(--health); text-transform:uppercase; margin-bottom:14px; }
+  #start-screen h1{ font-size:44px; line-height:1.05; margin-bottom:10px; background:linear-gradient(120deg, var(--text), var(--health)); -webkit-background-clip:text; background-clip:text; }
+  #start-screen p.tagline{ color:var(--muted); font-size:15px; max-width:430px; margin:0 auto 28px; line-height:1.6; }
+  .btn{ font-family:'Inter', sans-serif; font-weight:600; font-size:15px; border:none; border-radius:10px; padding:14px 26px; cursor:pointer; transition:transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease; }
+  .btn:focus-visible{ outline:2px solid var(--health); outline-offset:3px; }
+  .btn-primary{ background:var(--health); color:#071018; }
+  .btn-primary:hover{ transform:translateY(-2px); box-shadow:0 10px 26px -8px rgba(88,196,234,0.55); }
+  .btn-ghost{ background:transparent; color:var(--muted); border:1px solid var(--line); }
+  .btn-ghost:hover{ color:var(--text); border-color:var(--muted); transform:translateY(-2px); }
+  .start-actions{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
+
+  /* ---------- CHAPTER TITLE CARD ---------- */
+  #chapter-screen{ position:fixed; inset:0; z-index:50; background:#070a0f; display:flex; align-items:center; justify-content:center; opacity:0; pointer-events:none; transition:opacity 0.5s ease; }
+  #chapter-screen.show{ opacity:1; pointer-events:all; }
+  .chapter-inner{ text-align:center; transform:translateY(14px); opacity:0; transition:all 0.6s cubic-bezier(.2,.8,.2,1); }
+  #chapter-screen.show .chapter-inner{ transform:translateY(0); opacity:1; }
+  .chapter-eyebrow{ font-family:'JetBrains Mono', monospace; letter-spacing:0.3em; font-size:12px; color:var(--health); text-transform:uppercase; margin-bottom:14px; }
+  .chapter-title{ font-family:'Fraunces', serif; font-weight:900; font-size:44px; color:var(--text); max-width:520px; margin:0 auto; }
+
+  /* ---------- TOASTS ---------- */
+  #toast-wrap{ position:fixed; top:20px; right:20px; z-index:60; display:flex; flex-direction:column; gap:10px; }
+  .toast{ background:var(--surface-2); border:1px solid var(--amber); border-radius:10px; padding:12px 16px; display:flex; align-items:center; gap:10px; min-width:220px; box-shadow:0 10px 30px -8px rgba(232,163,61,0.4); transform:translateX(120%); transition:transform 0.4s cubic-bezier(.2,.8,.2,1); }
+  .toast.love-toast{ border-color:var(--love); box-shadow:0 10px 30px -8px rgba(239,127,166,0.45); }
+  .toast.show{ transform:translateX(0); }
+  .toast .icon{ font-size:20px; }
+  .toast .lines{ display:flex; flex-direction:column; }
+  .toast .t1{ font-size:10px; letter-spacing:0.1em; text-transform:uppercase; color:var(--muted); font-family:'JetBrains Mono', monospace; }
+  .toast .t2{ font-size:13.5px; font-weight:600; }
+
+  /* ---------- GAME SCREEN ---------- */
+  .top-row{ display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:20px; gap:10px; }
+  .day-badge{ display:flex; flex-direction:column; align-items:flex-start; font-family:'JetBrains Mono', monospace; }
+  .day-badge .day-number{ font-size:26px; font-weight:700; color:var(--health); line-height:1; }
+  .day-badge .day-label{ font-size:10.5px; letter-spacing:0.13em; text-transform:uppercase; color:var(--muted); margin-top:4px; border-top:1px dashed var(--line); padding-top:4px; }
+  .badge-stack{ display:flex; flex-direction:column; gap:6px; align-items:flex-end; }
+  .pill{ font-family:'JetBrains Mono', monospace; font-size:11px; padding:4px 9px; border-radius:20px; display:flex; align-items:center; gap:5px; white-space:nowrap; }
+  .achv-count{ color:var(--amber); border:1px solid rgba(232,163,61,0.35); }
+  .love-badge{ color:var(--love); border:1px solid rgba(239,127,166,0.4); transition:all 0.3s ease; }
+
+  .stats{ display:grid; grid-template-columns:1fr 1fr; gap:14px 20px; margin-bottom:26px; }
+  .stat{ font-family:'JetBrains Mono', monospace; position:relative; }
+  .stat-top{ display:flex; justify-content:space-between; font-size:11px; letter-spacing:0.06em; text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
+  .stat-top span.value{ color:var(--text); }
+  .stat-track{ height:7px; background:var(--surface-2); border-radius:4px; overflow:hidden; position:relative; }
+  .stat-fill{ height:100%; border-radius:4px; width:50%; transition:width 0.7s cubic-bezier(.2,.8,.2,1); position:relative; }
+  .stat-fill.glow{ box-shadow:0 0 14px 2px currentColor; }
+  #fill-health{ background:var(--health); color:var(--health); }
+  #fill-happiness{ background:var(--amber); color:var(--amber); }
+  #fill-grades{ background:var(--teal); color:var(--teal); }
+  #fill-social{ background:var(--violet); color:var(--violet); }
+  .delta-pop{ position:absolute; right:0; top:-2px; font-size:12px; font-weight:700; opacity:0; pointer-events:none; animation:popUp 1.1s ease forwards; }
+  @keyframes popUp{ 0%{ opacity:0; transform:translateY(4px); } 20%{ opacity:1; } 100%{ opacity:0; transform:translateY(-16px); } }
+
+  .story-wrap{ min-height:130px; margin-bottom:22px; }
+  .event-tag{ display:inline-block; font-family:'JetBrains Mono', monospace; font-size:11px; letter-spacing:0.1em; text-transform:uppercase; color:var(--coral); border:1px solid rgba(226,96,79,0.4); padding:3px 8px; border-radius:6px; margin-bottom:12px; }
+  .event-tag.love-tag{ color:var(--love); border-color:rgba(239,127,166,0.4); }
+  #story-text{ font-family:'Fraunces', serif; font-size:20.5px; line-height:1.55; font-weight:500; min-height:70px; cursor:pointer; }
+  #story-text .cursor{ display:inline-block; width:2px; height:1em; background:var(--health); margin-left:2px; vertical-align:middle; animation:blink 0.9s step-start infinite; }
+  @keyframes blink{ 50%{ opacity:0; } }
+
+  .feedback-text{ font-size:13.5px; color:var(--muted); font-style:italic; margin:-8px 0 20px; min-height:36px; line-height:1.5; }
+  .feedback-text .twist{ color:var(--coral); font-weight:600; display:block; margin-top:4px; }
+
+  .choices{ display:flex; flex-direction:column; gap:10px; }
+  .choice-btn{ text-align:left; background:var(--surface-2); border:1px solid var(--line); color:var(--text); padding:14px 16px; border-radius:10px; font-family:'Inter', sans-serif; font-size:14.5px; line-height:1.4; cursor:pointer; transition:transform 0.15s ease, border-color 0.15s ease, background 0.15s ease; }
+  .choice-btn:hover:not(:disabled){ background:#242c39; transform:translateX(4px) scale(1.005); }
+  .choice-btn:active:not(:disabled){ transform:translateX(2px) scale(0.99); }
+  .choice-btn:disabled{ opacity:0.45; cursor:default; }
+
+  .card.flip-out{ animation:flipOut 0.26s ease forwards; }
+  .card.flip-in{ animation:flipIn 0.3s ease forwards; }
+  @keyframes flipOut{ to{ transform:rotateX(8deg) translateY(-6px); opacity:0; } }
+  @keyframes flipIn{ from{ transform:rotateX(-8deg) translateY(6px); opacity:0; } to{ transform:rotateX(0) translateY(0); opacity:1; } }
+  .card.shake{ animation:shake 0.32s ease; }
+  @keyframes shake{ 20%{ transform:translateX(-5px); } 40%{ transform:translateX(4px); } 60%{ transform:translateX(-3px); } 80%{ transform:translateX(2px); } 100%{ transform:translateX(0); } }
+
+  .game-footer{ display:flex; justify-content:flex-end; margin-top:22px; }
+  .game-footer button{ font-family:'JetBrains Mono', monospace; font-size:11px; letter-spacing:0.08em; text-transform:uppercase; }
+
+  /* ---------- END SCREEN ---------- */
+  #end-screen .card{ text-align:center; }
+  .ending-eyebrow{ font-family:'JetBrains Mono', monospace; font-size:11px; letter-spacing:0.2em; text-transform:uppercase; color:var(--muted); margin-bottom:10px; }
+  #ending-title{ font-size:38px; margin-bottom:12px; color:var(--health); }
+  #ending-title.legend{ background:linear-gradient(120deg, var(--amber), var(--health), var(--violet)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  #ending-desc{ color:var(--muted); font-size:15px; line-height:1.6; max-width:440px; margin:0 auto 12px; }
+  #epilogue-text{ color:var(--text); font-size:14px; line-height:1.6; max-width:440px; margin:0 auto 22px; font-style:italic; border-top:1px dashed var(--line); padding-top:14px; }
+  .final-stats{ display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:22px; text-align:left; }
+  .badge-row{ display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin-bottom:24px; }
+  .badge-chip{ font-family:'JetBrains Mono', monospace; font-size:11px; background:var(--surface-2); border:1px solid rgba(232,163,61,0.35); color:var(--amber); padding:6px 10px; border-radius:20px; }
+  .badge-chip.love-chip{ border-color:rgba(239,127,166,0.4); color:var(--love); }
+  .end-actions{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
+  .copied-note{ font-size:12px; color:var(--teal); margin-top:10px; height:14px; font-family:'JetBrains Mono', monospace; }
+
+  @media (prefers-reduced-motion: reduce){ *{ animation:none !important; transition:none !important; } }
+  @media (max-width:480px){
+    .card{ padding:26px 20px; }
+    #start-screen h1{ font-size:34px; }
+    .stats{ grid-template-columns:1fr; }
+    .chapter-title{ font-size:32px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="toast-wrap"></div>
+
+<div id="chapter-screen">
+  <div class="chapter-inner">
+    <div class="chapter-eyebrow" id="chapter-eyebrow">Chapter One</div>
+    <div class="chapter-title" id="chapter-title">The Freshman Fog</div>
+  </div>
+</div>
+
+<div id="app">
+
+  <div id="start-screen" class="screen">
+    <div class="card">
+      <div class="brand-mark">A choice-driven story</div>
+      <h1>LifeLoop</h1>
+      <p class="tagline">Fifteen days. Three chapters. Grades, friends, family calls you weren't ready for, and someone you weren't expecting to meet. Every choice bends where this goes, including the ones you don't see coming.</p>
+      <div class="start-actions">
+        <button class="btn btn-primary" id="btn-start">Start Game</button>
+        <button class="btn btn-ghost hidden" id="btn-resume">Resume Saved Game</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="game-screen" class="screen hidden">
+    <div class="card" id="game-card">
+      <div class="top-row">
+        <div class="day-badge">
+          <div class="day-number" id="day-number">01</div>
+          <div class="day-label" id="day-label">Day 1 of 15</div>
+        </div>
+        <div class="badge-stack">
+          <div class="pill achv-count" id="achv-count">🏆 0</div>
+          <div class="pill love-badge" id="love-badge">🤍 Single</div>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><div class="stat-top"><span>Health</span><span class="value" id="val-health">50</span></div><div class="stat-track"><div class="stat-fill" id="fill-health"></div></div></div>
+        <div class="stat"><div class="stat-top"><span>Happiness</span><span class="value" id="val-happiness">50</span></div><div class="stat-track"><div class="stat-fill" id="fill-happiness"></div></div></div>
+        <div class="stat"><div class="stat-top"><span>Grades</span><span class="value" id="val-grades">50</span></div><div class="stat-track"><div class="stat-fill" id="fill-grades"></div></div></div>
+        <div class="stat"><div class="stat-top"><span>Social</span><span class="value" id="val-social">50</span></div><div class="stat-track"><div class="stat-fill" id="fill-social"></div></div></div>
+      </div>
+
+      <div class="story-wrap">
+        <div id="event-tag" class="event-tag hidden">Unexpected</div>
+        <div id="story-text" title="Click to skip the animation"></div>
+      </div>
+
+      <div class="feedback-text" id="feedback-text"></div>
+      <div class="choices" id="choices"></div>
+
+      <div class="game-footer">
+        <button class="btn btn-ghost" id="btn-save">Save &amp; Quit</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="end-screen" class="screen hidden">
+    <div class="card">
+      <div class="ending-eyebrow" id="end-eyebrow">Fifteen days later</div>
+      <h2 id="ending-title">The Balanced One</h2>
+      <p id="ending-desc"></p>
+      <p id="epilogue-text"></p>
+      <div class="badge-row" id="badge-row"></div>
+      <div class="final-stats" id="final-stats"></div>
+      <div class="end-actions">
+        <button class="btn btn-primary" id="btn-share">Copy Result Card</button>
+        <button class="btn btn-ghost" id="btn-replay">Play Again</button>
+      </div>
+      <div class="copied-note" id="copied-note"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* =========================================================
+   LifeLoop — The Student Simulator (Cinematic Edition + Drama)
+   Plain HTML/CSS/JS. No frameworks.
+   ========================================================= */
+
+// ---------- state ----------
+let stats = { health: 50, happiness: 50, grades: 50, social: 50 };
+let dayIndex = 0;
+let eventsShown = 0;
+const MAX_EVENTS = 3;
+let currentPool = null;
+let typing = false, skipTyping = false;
+let savedGame = null;
+let flags = { love: 'single' };
+let unlocked = new Set();
+let storyClicks = 0, storyClickTimer = null;
+let easterEggUsed = false;
+
+// ---------- audio ----------
+let audioCtx = null;
+function ensureAudio(){ if(!audioCtx){ try{ audioCtx = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ audioCtx=null; } } }
+function playTone(freq, dur, vol){
+  if(!audioCtx) return;
+  const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+  osc.type='sine'; osc.frequency.value=freq; gain.gain.value=vol;
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.start(); gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime+dur); osc.stop(audioCtx.currentTime+dur);
+}
+function sfxClick(){ playTone(520,0.08,0.05); }
+function sfxTick(){ playTone(300,0.02,0.02); }
+function sfxTwist(){ playTone(180,0.18,0.05); }
+function sfxAchv(){ playTone(760,0.12,0.05); setTimeout(()=>playTone(980,0.14,0.05),90); }
+function sfxLove(){ playTone(660,0.1,0.04); setTimeout(()=>playTone(880,0.16,0.05),110); }
+function sfxEnd(good){ playTone(good?660:220,0.35,0.06); }
+
+// ---------- chapters ----------
+const chapters = [
+  { title:"The Freshman Fog", eyebrow:"Chapter One", from:0 },
+  { title:"Midterm Mayhem", eyebrow:"Chapter Two", from:5 },
+  { title:"Finals Countdown", eyebrow:"Chapter Three", from:10 }
+];
+
+// ---------- scenarios (15 days) ----------
+const scenarios = [
+  // 0 — Chapter 1
+  {
+    text:"It's 2AM. Your exam is in 6 hours. Your phone lights up: 'one last game? 👀'. Sarah's typing bubble is already up.",
+    choices:[
+      { label:"Lock the phone. Sleep now.", effects:{health:10,happiness:-2,grades:2,social:-6}, feedback:"You feel almost virtuous. Almost." },
+      { label:"'One round. Just one.'", effects:{health:-8,happiness:8,grades:-4,social:10},
+        feedback:"One round. As if.", twist:{chance:0.25, effects:{health:-6}, feedback:"Plot twist: 'one round' becomes four. The sun is not far off." } },
+      { label:"Text: '10 min call instead?'", effects:{health:3,happiness:5,grades:0,social:5}, feedback:"A reasonable compromise. Rare species." }
+    ]
+  },
+  // 1
+  {
+    text:"History lecture. Your professor is deep in a tangent about the fall of empires. Nobody, including the professor, knows how we got here.",
+    choices:[
+      { label:"Actually take notes", effects:{health:-2,happiness:-3,grades:10,social:-2}, feedback:"Riveting. Your notebook thanks you later." },
+      { label:"Pass notes with your friend", effects:{health:0,happiness:6,grades:-6,social:8}, feedback:"You missed the lecture. You did not miss the gossip." },
+      { label:"Put your head down", effects:{health:6,happiness:4,grades:-8,social:-4}, feedback:"You wake up to a half-empty room and zero new facts." }
+    ]
+  },
+  // 2 — meet-cute
+  {
+    text:"You're rushing to class, coffee in hand, when you collide with someone at the doorway. Coffee goes everywhere, mostly on them. They're laughing before you can even get the apology out.",
+    choices:[
+      { label:"Apologize for a full minute, buy them a new one", effects:{health:0,happiness:6,grades:-2,social:8}, feedback:"Twenty minutes later you're still standing there talking.", setLove:'crush' },
+      { label:"Laugh it off, mumble sorry, keep running", effects:{health:0,happiness:-2,grades:6,social:-2}, feedback:"You'll wonder about that near-miss for weeks.", setLove:'single' },
+      { label:"'Guess this means we should get coffee sometime'", effects:{health:0,happiness:8,grades:-4,social:10}, feedback:"Bold. It actually works.", setLove:'crush' }
+    ]
+  },
+  // 3
+  {
+    text:"Silence. Three days of it. Your group chat is a graveyard and the deadline is breathing down your neck like a printer about to jam.",
+    choices:[
+      { label:"Carry the whole project yourself", effects:{health:-10,happiness:-4,grades:8,social:-4}, feedback:"It'll get done right. You're wrecked, though.", flag:"carriedGroup" },
+      { label:"Call an emergency meeting, split it fair", effects:{health:0,happiness:2,grades:5,social:8}, feedback:"Turns out people respond when you actually ask.", flag:"calledMeeting" },
+      { label:"Let it slide, hope for the best", effects:{health:2,happiness:3,grades:-8,social:0}, feedback:"Future-you is going to have a rough Thursday night." }
+    ]
+  },
+  // 4 — family call
+  {
+    text:"Dad calls sounding tired in a way you're not used to. 'Things are just a little tight this semester,' he says, too casually. 'Don't worry about it.' You worry about it immediately.",
+    choices:[
+      { label:"Offer to pick up more work hours to help", effects:{health:-6,happiness:-2,grades:-4,social:0}, feedback:"He tells you not to. You do it anyway.", flag:"familySupportive" },
+      { label:"Change the subject, you don't want to worry him more", effects:{health:-2,happiness:-4,grades:0,social:0}, feedback:"The tight feeling in your chest doesn't go anywhere.", flag:"familyAvoided" },
+      { label:"Ask him straight: 'how bad is it, really?'", effects:{health:2,happiness:2,grades:0,social:2}, feedback:"It's a hard conversation. It's also the right one.", flag:"familyHonest" }
+    ]
+  },
+  // 5 — Chapter 2
+  {
+    text:"A café downtown is hiring. Decent pay, brutal hours. Your bank app has been quietly judging you all week.",
+    choices:[
+      { label:"Take it, you need the independence", effects:{health:-6,happiness:2,grades:-4,social:-2}, feedback:"More money, less time. The tradeoff is real." },
+      { label:"Turn it down, protect your grades", effects:{health:2,happiness:-2,grades:6,social:0}, feedback:"Your wallet disagrees. Your GPA does not." },
+      { label:"Ask for weekends-only", effects:{health:0,happiness:3,grades:0,social:2}, feedback:"A reasonable middle ground. Rare and valuable." }
+    ]
+  },
+  // 6 — hangout invite (text overridden based on love flag)
+  {
+    text:"Your phone buzzes: 'hey, still owe you that coffee? free tonight?'",
+    choices:[
+      { label:"Say yes, it's a date and you both know it", effects:{health:0,happiness:10,grades:-4,social:6}, feedback:"You talk for three hours. Neither of you notices.", setLove:'dating' },
+      { label:"Go, but keep it firmly 'just hanging out'", effects:{health:0,happiness:4,grades:0,social:4}, feedback:"Neither of you is fooled. Sure, 'just friends.'", setLove:'crush' },
+      { label:"Decline, midterms are in two weeks", effects:{health:0,happiness:-6,grades:8,social:-4}, feedback:"Responsible. You'll think about that text more than you'd like.", setLove:'faded' }
+    ]
+  },
+  // 7 — party (choices extended dynamically if dating)
+  {
+    text:"Your roommate's birthday. There's a party tonight and an 8am class tomorrow that is not going anywhere.",
+    choices:[
+      { label:"Go all in", effects:{health:-8,happiness:12,grades:-6,social:12}, feedback:"Incredible night. Tomorrow is going to hurt.", flag:"wentAllIn" },
+      { label:"Show up an hour, leave early", effects:{health:0,happiness:6,grades:0,social:6}, feedback:"You got the highlights, skipped the hangover." },
+      { label:"Skip it, sleep and read instead", effects:{health:6,happiness:-6,grades:6,social:-8}, feedback:"Responsible. Also a little lonely when the photos post." }
+    ]
+  },
+  // 8
+  {
+    text:"Midterm in three days. You are, by any reasonable measure, behind.",
+    choices:[
+      { label:"Pull an all-nighter to cram", effects:{health:-14,happiness:-8,grades:14,social:-4}, feedback:"You know the material. You can't feel your face.", flag:"allNighter" },
+      { label:"Build a steady three-day plan", effects:{health:-2,happiness:0,grades:10,social:0}, feedback:"Unglamorous. It always works, though." },
+      { label:"Wing it, hope for partial credit", effects:{health:4,happiness:4,grades:-8,social:2}, feedback:"Low stress now. High risk later." }
+    ]
+  },
+  // 9 — roommate secret/betrayal
+  {
+    text:"You scroll past a post that isn't tagged to you but is clearly about you, something private you only told your roommate, now very public.",
+    choices:[
+      { label:"Confront them directly, no games", effects:{health:-2,happiness:2,grades:0,social:6}, feedback:"Uncomfortable. Also the only thing that actually works.", flag:"betrayedConfronted" },
+      { label:"Give them the silent treatment", effects:{health:-6,happiness:-6,grades:2,social:-8}, feedback:"The apartment gets very quiet, very fast.", flag:"betrayedSilent" },
+      { label:"Let it go, not worth the fight", effects:{health:2,happiness:0,grades:0,social:2}, feedback:"Peace, of a sort. You don't forget, though.", flag:"betrayedForgiven" }
+    ]
+  },
+  // 10 — Chapter 3
+  {
+    text:"Free evening. The gym, an extra study block, or bed at a shockingly reasonable hour.",
+    choices:[
+      { label:"Hit the gym", effects:{health:10,happiness:6,grades:-2,social:2}, feedback:"Endorphins doing a lot of heavy lifting tonight." },
+      { label:"Squeeze in extra study time", effects:{health:-6,happiness:-4,grades:10,social:-2}, feedback:"Your flashcards are thriving. You are not." },
+      { label:"Go to bed early, for once", effects:{health:10,happiness:5,grades:0,social:0}, feedback:"Wild concept: actually resting. It works." }
+    ]
+  },
+  // 11 — the confession (text overridden by love flag)
+  {
+    text:"They corner you after class: 'Ok, I have to just say this before I lose my nerve. I like you. I have for a while.'",
+    choices:[
+      { label:"Say it back, go all in", effects:{health:-4,happiness:12,grades:-6,social:6}, feedback:"Terrifying. Also the best decision you've made all semester.", setLove:'together',
+        twist:{chance:0.25, effects:{happiness:4}, feedback:"Plot twist: turns out they'd been planning this for weeks. There's a playlist involved." } },
+      { label:"Be honest: 'I care about you, but not right now'", effects:{health:2,happiness:-4,grades:6,social:0}, feedback:"It's not a no. It's a not-yet. That has to be enough for now.", setLove:'onhold' },
+      { label:"End it clearly, this isn't the semester for it", effects:{health:4,happiness:-8,grades:8,social:-4}, feedback:"Clean and honest. Still stings.", setLove:'brokenup' }
+    ]
+  },
+  // 12
+  {
+    text:"You're stuck on an assignment that makes less sense the longer you stare at it. Office hours start in twenty minutes.",
+    choices:[
+      { label:"Go ask the professor directly", effects:{health:-1,happiness:-1,grades:12,social:2}, feedback:"A little intimidating. Genuinely useful." },
+      { label:"Skip it, figure it out alone", effects:{health:-4,happiness:-2,grades:-4,social:-2}, feedback:"Pride: high. Progress: low." },
+      { label:"Text a friend from class instead", effects:{health:2,happiness:4,grades:6,social:8}, feedback:"Turns out asking for help is a social skill too." }
+    ]
+  },
+  // 13 — family emergency
+  {
+    text:"Your phone lights up mid-study-session: Mom, calling, not texting. Grandma's in the hospital. Nothing life-threatening, they think, but nobody's sure yet.",
+    choices:[
+      { label:"Drop everything, go home for the weekend", effects:{health:-6,happiness:6,grades:-8,social:2}, feedback:"You're exhausted. You're also exactly where you needed to be.", flag:"familyEmergencyHome" },
+      { label:"Stay for finals, video-call constantly instead", effects:{health:-4,happiness:-6,grades:6,social:-2}, feedback:"The guilt sits in your stomach through your whole exam.", flag:"familyEmergencyStayed" },
+      { label:"Go for one day, then rush back to campus", effects:{health:-8,happiness:2,grades:-2,social:0}, feedback:"You saw her for four hours and drove six. Worth it, probably.", flag:"familyEmergencySplit" }
+    ]
+  },
+  // 14 — finale
+  {
+    text:"Finals week. The last stretch. Somewhere behind you, fifteen days of decisions are about to add up to something.",
+    choices:[
+      { label:"Chain all-nighters until it's over", effects:{health:-18,happiness:-10,grades:14,social:-6}, feedback:"You'll remember the material. You'll forget what sleep felt like." },
+      { label:"Stick to a steady, paced push", effects:{health:2,happiness:2,grades:8,social:2}, feedback:"Boring. Sustainable. Effective." },
+      { label:"Prioritize sleep over the final review", effects:{health:10,happiness:6,grades:-4,social:0}, feedback:"You walk in rested, if slightly under-prepared." }
+    ]
+  }
+];
+
+const randomEvents = [
+  {
+    text:"Your phone buzzes. Mom. Again. Third time today.",
+    choices:[
+      { label:"Pick up, talk for a while", effects:{health:4,happiness:8,grades:0,social:4}, feedback:"Somehow she always knows what to say." },
+      { label:"Let it ring, you're busy", effects:{health:-2,happiness:-4,grades:2,social:-4}, feedback:"You'll call back. Probably. Eventually." },
+      { label:"Quick two-minute check-in", effects:{health:2,happiness:4,grades:0,social:2}, feedback:"Short and sweet. Everyone's happy." }
+    ]
+  },
+  {
+    text:"'FREE PIZZA' echoes down the hallway like a war cry. This is not a drill.",
+    choices:[
+      { label:"Drop everything and go", effects:{health:2,happiness:8,grades:-4,social:8}, feedback:"Worth it. It's always worth it." },
+      { label:"Stay put, keep working", effects:{health:-2,happiness:-4,grades:6,social:-4}, feedback:"Focused. Also, mildly regretting it." }
+    ]
+  },
+  {
+    text:"The wifi dies. Your assignment is due in an hour and it is very much not uploaded.",
+    choices:[
+      { label:"Sprint to the library", effects:{health:-6,happiness:-4,grades:2,social:0}, feedback:"You made it. Heart rate: concerning." },
+      { label:"Email the professor, explain", effects:{health:2,happiness:2,grades:0,social:2}, feedback:"Most professors are more understanding than you'd think." },
+      { label:"Hotspot off your phone, push through", effects:{health:-2,happiness:0,grades:2,social:0}, feedback:"Slow. Painful. Uploaded, though." }
+    ]
+  },
+  {
+    text:"Unknown number, midnight: 'hey stranger... you up?' It's your ex. Of course it is.",
+    isLoveEvent:true,
+    choices:[
+      { label:"Reply", effects:{health:-4,happiness:4,grades:0,social:2}, feedback:"Nostalgia is a hell of a drug." },
+      { label:"Leave them on read", effects:{health:2,happiness:2,grades:0,social:0}, feedback:"Growth. Actual growth." },
+      { label:"Screenshot it, send to the group chat", effects:{health:0,happiness:6,grades:0,social:6}, feedback:"Content is content." }
+    ]
+  }
+];
+
+const easterEgg = {
+  text:"You've clicked this a suspicious number of times. A squirrel drops through the library ceiling tile, lands on a stack of textbooks, and stares directly at you like it knows something you don't.",
+  choices:[
+    { label:"Befriend the squirrel", effects:{health:4,happiness:12,grades:-2,social:2}, feedback:"You now have a rodent friend and questionable priorities.", achv:"curious" },
+    { label:"Report it to campus security", effects:{health:0,happiness:-2,grades:2,social:-2}, feedback:"They did not believe you. Nobody ever does.", achv:"curious" }
+  ]
+};
+
+// ---------- love status labels ----------
+const loveStatus = {
+  single:      { icon:"🤍", label:"Single" },
+  crush:       { icon:"💛", label:"Crushing" },
+  dating:      { icon:"💗", label:"Dating" },
+  faded:       { icon:"🩶", label:"Missed Connection" },
+  complicated: { icon:"⚡", label:"It's Complicated" },
+  together:    { icon:"❤️", label:"Committed" },
+  onhold:      { icon:"⏸️", label:"On Hold" },
+  brokenup:    { icon:"💔", label:"Heartbroken" }
+};
+
+// ---------- achievements ----------
+const achievementDefs = {
+  nightOwl:      { icon:"🦉", label:"Night Owl", desc:"Chose the all-nighter more than once." },
+  zenMode:       { icon:"🧘", label:"Zen Mode", desc:"Health hit 90+." },
+  straightA:     { icon:"🎓", label:"Straight-A Energy", desc:"Grades hit 90+." },
+  socialRoyal:   { icon:"👑", label:"Social Royalty", desc:"Social hit 90+." },
+  survivor:      { icon:"🩹", label:"Burnout Survivor", desc:"Dropped to critical Health and kept going." },
+  curious:       { icon:"🐿️", label:"Curious Mind", desc:"Found the squirrel." },
+  favorReturned: { icon:"🤝", label:"What Goes Around", desc:"An earlier choice came back around." },
+  romantic:      { icon:"💘", label:"Hopeless Romantic", desc:"Went all in, feelings and all." },
+  heartbreaker:  { icon:"💔", label:"Heartbreaker", desc:"Ended things on your own terms." },
+  dramaMagnet:   { icon:"🎭", label:"Drama Magnet", desc:"Love, family, and roommates all blew up in the same semester." }
+};
+
+function unlockAchievement(key, isLove){
+  if(unlocked.has(key)) return;
+  unlocked.add(key);
+  const def = achievementDefs[key];
+  if(isLove) sfxLove(); else sfxAchv();
+  const toast = document.createElement('div');
+  toast.className = 'toast' + (isLove ? ' love-toast' : '');
+  toast.innerHTML = `<div class="icon">${def.icon}</div><div class="lines"><div class="t1">Achievement unlocked</div><div class="t2">${def.label}</div></div>`;
+  document.getElementById('toast-wrap').appendChild(toast);
+  requestAnimationFrame(() => toast.classList.add('show'));
+  setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.remove(), 400); }, 3200);
+  document.getElementById('achv-count').textContent = `🏆 ${unlocked.size}`;
+}
+
+function checkThresholdAchievements(){
+  if(clamp(stats.health) >= 90) unlockAchievement('zenMode');
+  if(clamp(stats.grades) >= 90) unlockAchievement('straightA');
+  if(clamp(stats.social) >= 90) unlockAchievement('socialRoyal');
+}
+
+// ---------- endings ----------
+const endings = [
+  { key:"hustler", title:"The Hustler", vector:{health:35,happiness:45,grades:85,social:35},
+    desc:"You outworked everyone. Sharp mind, stacked resume. But you can't remember the last time you did something just for fun." },
+  { key:"burnout", title:"The Burnout", vector:{health:12,happiness:20,grades:60,social:20},
+    desc:"You pushed until there was nothing left to push with. The grades might be fine. You are not." },
+  { key:"balanced", title:"The Balanced One", vector:{health:65,happiness:65,grades:60,social:60},
+    desc:"No single stat maxed out, that's the whole point. You studied, you rested, you showed up for people. Unglamorous. Sustainable." },
+  { key:"social", title:"The Social Butterfly", vector:{health:55,happiness:75,grades:35,social:85},
+    desc:"Everyone knows you and your group chats never sleep. Grades could use some love. You'll never remember college as lonely." },
+  { key:"freespirit", title:"The Free Spirit", vector:{health:75,happiness:82,grades:32,social:55},
+    desc:"You chose peace of mind over the grind, every time. Low stress, high joy, the transcript was never the point." },
+  { key:"legend", title:"The Legend", vector:null, hidden:true,
+    desc:"Somehow, none of it broke you. High marks, real friends, a mind still intact, and a squirrel story nobody believes. This isn't supposed to be possible. You did it anyway." }
+];
+
+// ---------- DOM ----------
+const screens = { start:document.getElementById('start-screen'), game:document.getElementById('game-screen'), end:document.getElementById('end-screen') };
+const gameCard = document.getElementById('game-card');
+const storyText = document.getElementById('story-text');
+const eventTag = document.getElementById('event-tag');
+const feedbackText = document.getElementById('feedback-text');
+const choicesWrap = document.getElementById('choices');
+const dayNumberEl = document.getElementById('day-number');
+const dayLabelEl = document.getElementById('day-label');
+const chapterScreen = document.getElementById('chapter-screen');
+const loveBadgeEl = document.getElementById('love-badge');
+
+function showScreen(name){ Object.values(screens).forEach(s => s.classList.add('hidden')); screens[name].classList.remove('hidden'); }
+function clamp(v){ return Math.max(0, Math.min(100, Math.round(v))); }
+
+function updateLoveBadge(){
+  const s = loveStatus[flags.love] || loveStatus.single;
+  loveBadgeEl.textContent = `${s.icon} ${s.label}`;
+}
+
+// ---------- stat rendering ----------
+function renderStats(deltas){
+  ['health','happiness','grades','social'].forEach(key => {
+    const val = clamp(stats[key]);
+    document.getElementById('val-' + key).textContent = val;
+    const fill = document.getElementById('fill-' + key);
+    fill.style.width = val + '%';
+    fill.classList.add('glow');
+    setTimeout(() => fill.classList.remove('glow'), 700);
+    if(deltas && deltas[key]){
+      const track = fill.parentElement;
+      const pop = document.createElement('div');
+      pop.className = 'delta-pop';
+      const d = deltas[key];
+      pop.textContent = (d > 0 ? '+' : '') + d;
+      pop.style.color = getComputedStyle(fill).backgroundColor;
+      track.appendChild(pop);
+      setTimeout(() => pop.remove(), 1150);
+    }
+  });
+}
+
+// ---------- typewriter ----------
+function typeText(text, callback){
+  storyText.innerHTML = '';
+  typing = true; skipTyping = false;
+  let i = 0;
+  const cursor = document.createElement('span');
+  cursor.className = 'cursor';
+  function step(){
+    if(skipTyping){ storyText.textContent = text; storyText.appendChild(cursor); finish(); return; }
+    if(i < text.length){
+      storyText.textContent = text.slice(0, i+1);
+      storyText.appendChild(cursor);
+      if(i % 3 === 0) sfxTick();
+      i++;
+      setTimeout(step, 16);
+    } else { finish(); }
+  }
+  function finish(){ typing = false; cursor.remove(); if(callback) callback(); }
+  step();
+}
+
+storyText.addEventListener('click', () => {
+  if(typing){ skipTyping = true; return; }
+  storyClicks++;
+  clearTimeout(storyClickTimer);
+  storyClickTimer = setTimeout(() => { storyClicks = 0; }, 900);
+  if(storyClicks >= 3 && !easterEggUsed && currentPool !== 'egg'){
+    easterEggUsed = true;
+    storyClicks = 0;
+    triggerEasterEgg();
+  }
+});
+
+function triggerEasterEgg(){
+  currentPool = 'egg';
+  eventTag.classList.remove('hidden');
+  eventTag.classList.remove('love-tag');
+  eventTag.textContent = 'Something is watching you';
+  feedbackText.textContent = '';
+  choicesWrap.innerHTML = '';
+  typeText(easterEgg.text, () => renderChoices(easterEgg.choices));
+}
+
+// ---------- chapter transitions ----------
+function maybeShowChapter(callback){
+  const ch = chapters.find(c => c.from === dayIndex);
+  if(ch){
+    document.getElementById('chapter-eyebrow').textContent = ch.eyebrow;
+    document.getElementById('chapter-title').textContent = ch.title;
+    chapterScreen.classList.add('show');
+    setTimeout(() => { chapterScreen.classList.remove('show'); callback(); }, 1500);
+  } else {
+    callback();
+  }
+}
+
+// ---------- scenario content overrides (story reacts to earlier choices) ----------
+function resolveScenarioContent(idx, base){
+  let text = base.text;
+  let choices = base.choices;
+
+  if(idx === 6){ // Jordan hangout invite
+    if(flags.love === 'single'){
+      text = "A friend slides into your DMs: 'ok this is random but the person you spilled coffee on asked for your number. wild.' Sure enough, a text follows: 'still owe you a coffee?'";
+    } else if(flags.love === 'crush'){
+      text = "Your phone buzzes: 'hey, still owe you that coffee? free tonight?' You've been half-hoping for this text.";
+    }
+  }
+
+  if(idx === 7 && flags.love === 'dating'){ // party, jealousy branch
+    text = base.text + " Your... whatever-they-are is here too. So, it turns out, is someone who clearly used to date them, standing a little too close for comfort.";
+    choices = [
+      ...base.choices,
+      { label:"Corner them about the ex, right here, right now", effects:{health:-4,happiness:-8,grades:0,social:-6}, feedback:"Not your finest moment. The party notices.", setLove:'complicated', flag:'rivalTension' }
+    ];
+  }
+
+  if(idx === 9 && flags.carriedGroup){ // betrayal, callback to earlier favor
+    text = base.text + " Worse, it's the same roommate you covered for on the group project.";
+  }
+
+  if(idx === 11){ // the confession, varies by love state
+    if(flags.love === 'dating'){
+      text = "Finals crunch, 11pm, and they show up at your door with snacks and a look on their face like they've been rehearsing something. 'I really like you. Like, actually.' Bad timing. Worst timing. Also kind of perfect.";
+    } else if(flags.love === 'complicated'){
+      text = "After the party, the silence has been loud. They finally text: 'can we talk? actually talk, not text-talk.'";
+    } else if(flags.love === 'faded' || flags.love === 'single'){
+      text = "A name you'd mostly stopped thinking about texts out of nowhere: 'this is going to sound random, but I never stopped thinking about that coffee.'";
+    }
+    // 'crush' keeps the base text as-is
+  }
+
+  return { text, choices };
+}
+
+// ---------- game flow ----------
+function startGame(){
+  ensureAudio();
+  stats = { health:50, happiness:50, grades:50, social:50 };
+  dayIndex = 0; eventsShown = 0; flags = { love:'single' }; unlocked = new Set(); easterEggUsed = false;
+  document.getElementById('achv-count').textContent = '🏆 0';
+  updateLoveBadge();
+  showScreen('game');
+  renderStats();
+  maybeShowChapter(() => showNextStep(true));
+}
+
+function showNextStep(skipFlip){
+  if(clamp(stats.health) <= 0){ endGame('burnout'); return; }
+  if(dayIndex >= scenarios.length){ endGame(null); return; }
+
+  const doEvent = currentPool !== 'event' && currentPool !== 'egg' && eventsShown < MAX_EVENTS && Math.random() < 0.2;
+  const usedMainIdx = doEvent ? null : dayIndex;
+  const step = doEvent ? randomEvents[Math.floor(Math.random()*randomEvents.length)] : scenarios[dayIndex];
+  currentPool = doEvent ? 'event' : 'main';
+  if(doEvent){ eventsShown++; } else { dayIndex++; }
+
+  eventTag.classList.toggle('hidden', !doEvent);
+  eventTag.classList.toggle('love-tag', doEvent && !!step.isLoveEvent);
+  if(doEvent) eventTag.textContent = step.isLoveEvent ? 'Blast from the past' : 'Unexpected';
+  dayNumberEl.textContent = String(Math.min(dayIndex, scenarios.length)).padStart(2,'0');
+  dayLabelEl.textContent = doEvent ? "Something's come up" : `Day ${Math.min(dayIndex, scenarios.length)} of ${scenarios.length}`;
+
+  const render = () => {
+    feedbackText.textContent = '';
+    choicesWrap.innerHTML = '';
+    const content = doEvent ? { text: step.text, choices: step.choices } : resolveScenarioContent(usedMainIdx, step);
+    if(usedMainIdx === 9 && flags.carriedGroup) unlockAchievement('favorReturned');
+    const runChapter = () => { typeText(content.text, () => renderChoices(content.choices)); };
+    if(!skipFlip) maybeShowChapter(runChapter); else runChapter();
+  };
+
+  if(skipFlip){
+    render();
+  } else {
+    gameCard.classList.add('flip-out');
+    setTimeout(() => {
+      gameCard.classList.remove('flip-out');
+      render();
+      gameCard.classList.add('flip-in');
+      setTimeout(() => gameCard.classList.remove('flip-in'), 320);
+    }, 260);
+  }
+}
+
+function renderChoices(choices){
+  choicesWrap.innerHTML = '';
+  choices.forEach(choice => {
+    const btn = document.createElement('button');
+    btn.className = 'choice-btn';
+    btn.textContent = choice.label;
+    btn.addEventListener('click', () => handleChoice(choice));
+    choicesWrap.appendChild(btn);
+  });
+}
+
+function handleChoice(choice){
+  if(typing) return;
+  sfxClick();
+  [...choicesWrap.children].forEach(b => b.disabled = true);
+
+  let effects = choice.effects;
+  let feedback = choice.feedback || '';
+  let isTwist = false;
+
+  if(choice.twist && Math.random() < choice.twist.chance){
+    isTwist = true;
+    effects = { ...choice.effects };
+    Object.keys(choice.twist.effects).forEach(k => { effects[k] = (effects[k]||0) + choice.twist.effects[k]; });
+    sfxTwist();
+  }
+
+  const wasLow = clamp(stats.health) <= 20;
+  const deltas = {};
+  Object.keys(effects).forEach(key => {
+    const before = clamp(stats[key]);
+    stats[key] = clamp(stats[key] + effects[key]);
+    deltas[key] = clamp(stats[key]) - before;
+  });
+  renderStats(deltas);
+
+  if(wasLow && clamp(stats.health) > 20) unlockAchievement('survivor');
+  if(clamp(stats.health) <= 20){
+    gameCard.classList.add('shake');
+    setTimeout(() => gameCard.classList.remove('shake'), 340);
+  }
+
+  if(choice.flag) flags[choice.flag] = true;
+  if(choice.flag === 'allNighter'){
+    flags.allNighterCount = (flags.allNighterCount || 0) + 1;
+    if(flags.allNighterCount >= 2) unlockAchievement('nightOwl');
+  }
+  if(choice.setLove){
+    flags.love = choice.setLove;
+    updateLoveBadge();
+    if(choice.setLove === 'together') unlockAchievement('romantic', true);
+    if(choice.setLove === 'brokenup') unlockAchievement('heartbreaker', true);
+  }
+  if(choice.achv) unlockAchievement(choice.achv);
+
+  feedbackText.innerHTML = feedback + (isTwist ? `<span class="twist">Plot twist above ↑: that one didn't go as planned.</span>` : '');
+
+  checkThresholdAchievements();
+
+  const dramaFlags = [flags.rivalTension, flags.love === 'complicated', flags.love === 'brokenup', flags.betrayedSilent, flags.familyEmergencyHome].filter(Boolean).length;
+  if(dramaFlags >= 3) unlockAchievement('dramaMagnet');
+
+  setTimeout(() => {
+    if(currentPool === 'egg'){ currentPool = 'main'; }
+    showNextStep(false);
+  }, 950);
+}
+
+// ---------- ending calculation ----------
+function pickEnding(forced){
+  if(forced === 'burnout'){ return endings.find(e => e.key === 'burnout'); }
+  const allStatsHealthy = ['health','happiness','grades','social'].every(k => clamp(stats[k]) >= 40);
+  if(allStatsHealthy && unlocked.size >= 3){ return endings.find(e => e.key === 'legend'); }
+  let best = null, bestDist = Infinity;
+  endings.filter(e => !e.hidden).forEach(e => {
+    const d = Math.sqrt(
+      Math.pow(stats.health - e.vector.health,2) +
+      Math.pow(stats.happiness - e.vector.happiness,2) +
+      Math.pow(stats.grades - e.vector.grades,2) +
+      Math.pow(stats.social - e.vector.social,2)
+    );
+    if(d < bestDist){ bestDist = d; best = e; }
+  });
+  return best;
+}
+
+function buildEpilogue(){
+  const lines = [];
+  switch(flags.love){
+    case 'together': lines.push("And through all of it, they stuck around. Whatever this ending says about your GPA, you didn't do the back half of the semester alone."); break;
+    case 'onhold': lines.push("You and them didn't end things, exactly. You just paused. Ask again once finals are a memory."); break;
+    case 'brokenup': lines.push("It didn't work out with them. You're both fine, mostly. Texting less each week, the way these things go."); break;
+    case 'complicated': lines.push("Whatever's going on with them, nobody, including you, could explain it in one sentence."); break;
+    case 'crush': lines.push("They still don't know how close you came to saying something. There's always next semester."); break;
+    case 'dating': lines.push("Things with them were still new when the semester ran out of days. Undefined, but not nothing."); break;
+    case 'faded': lines.push("Whatever could have happened there quietly didn't. You think about it sometimes, on slow nights."); break;
+    default: lines.push("You kept romance out of it this semester, mostly on purpose.");
+  }
+  if(flags.betrayedConfronted) lines.push("You and your roommate actually talked it through. Awkward, but real.");
+  else if(flags.betrayedSilent) lines.push("Things with your roommate stayed cold long after anyone remembers why.");
+  else if(flags.betrayedForgiven) lines.push("You let the roommate thing go faster than anyone expected.");
+  if(flags.familyEmergencyHome) lines.push("You went home when it mattered. Grandma remembers that.");
+  else if(flags.familySupportive) lines.push("You quietly picked up the slack at home without making it a whole thing.");
+  return lines.join(' ');
+}
+
+function endGame(forced){
+  sfxEnd(forced !== 'burnout');
+  const ending = pickEnding(forced);
+
+  const titleEl = document.getElementById('ending-title');
+  titleEl.textContent = ending.title;
+  titleEl.classList.toggle('legend', ending.key === 'legend');
+  document.getElementById('end-eyebrow').textContent = forced === 'burnout' ? "Health hit zero" : (ending.key === 'legend' ? "A rare outcome" : "Fifteen days later");
+  document.getElementById('ending-desc').textContent = ending.desc;
+  document.getElementById('epilogue-text').textContent = buildEpilogue();
+
+  const badgeRow = document.getElementById('badge-row');
+  badgeRow.innerHTML = '';
+  const loveAchvKeys = new Set(['romantic','heartbreaker']);
+  if(unlocked.size === 0){
+    const chip = document.createElement('span');
+    chip.className = 'badge-chip';
+    chip.textContent = 'No achievements this run';
+    badgeRow.appendChild(chip);
+  } else {
+    unlocked.forEach(key => {
+      const def = achievementDefs[key];
+      const chip = document.createElement('span');
+      chip.className = 'badge-chip' + (loveAchvKeys.has(key) ? ' love-chip' : '');
+      chip.textContent = `${def.icon} ${def.label}`;
+      badgeRow.appendChild(chip);
+    });
+  }
+
+  const finalStatsWrap = document.getElementById('final-stats');
+  finalStatsWrap.innerHTML = '';
+  const labels = { health:'Health', happiness:'Happiness', grades:'Grades', social:'Social' };
+  Object.keys(labels).forEach(key => {
+    const val = clamp(stats[key]);
+    const row = document.createElement('div');
+    row.className = 'stat';
+    row.innerHTML = `<div class="stat-top"><span>${labels[key]}</span><span class="value">${val}</span></div><div class="stat-track"><div class="stat-fill" id="end-fill-${key}"></div></div>`;
+    finalStatsWrap.appendChild(row);
+  });
+  ['health','happiness','grades','social'].forEach(key => {
+    const fill = document.getElementById('end-fill-' + key);
+    fill.style.background = getComputedStyle(document.getElementById('fill-' + key)).backgroundColor;
+    setTimeout(() => { fill.style.width = clamp(stats[key]) + '%'; }, 60);
+  });
+
+  document.getElementById('copied-note').textContent = '';
+  showScreen('end');
+}
+
+// ---------- share ----------
+document.getElementById('btn-share').addEventListener('click', () => {
+  const title = document.getElementById('ending-title').textContent;
+  const s = loveStatus[flags.love] || loveStatus.single;
+  const card = `LifeLoop, my ending: ${title}\n` +
+    `Health ${clamp(stats.health)} · Happiness ${clamp(stats.happiness)} · Grades ${clamp(stats.grades)} · Social ${clamp(stats.social)}\n` +
+    `Love life: ${s.icon} ${s.label} · ${unlocked.size} achievement${unlocked.size === 1 ? '' : 's'} unlocked.\n` +
+    `Fifteen days, one very specific kind of chaos.`;
+  const note = document.getElementById('copied-note');
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(card).then(() => { note.textContent = 'Copied to clipboard!'; }).catch(() => { note.textContent = card; });
+  } else { note.textContent = card; }
+});
+
+// ---------- save / resume (in-memory — see note at bottom) ----------
+document.getElementById('btn-save').addEventListener('click', () => {
+  savedGame = { stats:{...stats}, dayIndex, eventsShown, flags:{...flags}, unlocked:new Set(unlocked), easterEggUsed };
+  document.getElementById('btn-resume').classList.remove('hidden');
+  showScreen('start');
+});
+document.getElementById('btn-resume').addEventListener('click', () => {
+  if(!savedGame) return;
+  stats = {...savedGame.stats}; dayIndex = savedGame.dayIndex; eventsShown = savedGame.eventsShown;
+  flags = {...savedGame.flags}; unlocked = new Set(savedGame.unlocked); easterEggUsed = savedGame.easterEggUsed;
+  document.getElementById('achv-count').textContent = `🏆 ${unlocked.size}`;
+  updateLoveBadge();
+  showScreen('game'); renderStats(); showNextStep(true);
+});
+
+document.getElementById('btn-start').addEventListener('click', startGame);
+document.getElementById('btn-replay').addEventListener('click', startGame);
+
+/*
+  NOTE ON SAVING:
+  localStorage/sessionStorage don't function inside this artifact preview,
+  so Save & Quit / Resume uses an in-memory variable — it survives within
+  the session but not a page reload. Drop this file onto your own server
+  or open it as a local file outside Claude.ai and you can swap `savedGame`
+  for real localStorage calls (JSON.stringify/parse) to persist across reloads.
+*/
+</script>
+</body>
+</html>
